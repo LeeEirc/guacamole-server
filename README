@@ -175,6 +175,34 @@ Additional information can be found in the guacd man page:
     $ man guacd
 
 ------------------------------------------------------------
+ VNC file transfer
+------------------------------------------------------------
+
+With enable-sftp=true, VNC uses SFTP exclusively. Otherwise, guacd
+automatically negotiates UltraVNC file transfer over the existing VNC
+connection. For x11vnc, start the server with -ultrafilexfer. The drive
+appears for the connection owner after the RFB 3.6 server advertises file
+transfer and grants access. Other desktops continue without a drive.
+
+Set enable-drive=false to skip native negotiation. A read-only connection
+also skips it. Both directions are allowed by default. Set disable-upload
+or disable-download to true to deny that direction. These restrictions also
+apply to SFTP alongside sftp-disable-upload and sftp-disable-download.
+
+The native drive defaults to the name "Shared Drive" and the remote root
+directory (/). Use drive-name and drive-path to change these defaults.
+Set create-drive-path=true to request creation of the final directory when
+uploads are allowed. The VNC server account determines filesystem access,
+including symlink resolution. Use its permissions to enforce isolation.
+
+The native drive transfers one file at a time. Allow space for a temporary
+copy on the guacd host. Uploads require a new, non-hidden filename. guacd
+acknowledges the queued upload, then checks its size on the VNC server
+before renaming the temporary file. Keep the connection open until the
+file appears in the directory. The maximum file size is 4 GiB minus two
+bytes.
+
+------------------------------------------------------------
  Reporting problems
 ------------------------------------------------------------
 

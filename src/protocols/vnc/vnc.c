@@ -23,6 +23,7 @@
 #include "common/clipboard.h"
 #include "cursor.h"
 #include "display.h"
+#include "fs.h"
 #include "input.h"
 #include "log.h"
 #include "settings.h"
@@ -748,24 +749,21 @@ void* guac_vnc_client_thread(void* data) {
 
     vnc_client->render_thread = guac_display_render_thread_create(vnc_client->display);
 
+    guac_vnc_fs_init(client);
+
     /* Handle messages from VNC server while client is running */
     while (client->state == GUAC_CLIENT_RUNNING) {
 
-        /* Wait for data and construct a reasonable frame */
-        int wait_result = guac_vnc_wait_for_messages(rfb_client, GUAC_VNC_MESSAGE_CHECK_INTERVAL);
-        while (wait_result > 0) {
+        /* Process file messages outside the raw display context. Check for
+         * screen updates between batches of outgoing file data. */
+        int timeout = guac_vnc_fs_process(client);
+        if (client->state != GUAC_CLIENT_RUNNING)
+            break;
 
-            /* Handle any message received */
-            if (!guac_vnc_handle_messages(client)) {
-                guac_client_abort(client,
-                        GUAC_PROTOCOL_STATUS_UPSTREAM_ERROR,
-                        "Error handling message from VNC server.");
-                break;
-            }
-
-            wait_result = guac_vnc_wait_for_messages(rfb_client, 0);
-
-        }
+        int wait_result = guac_vnc_wait_for_messages(rfb_client, timeout);
+        if (wait_result > 0 && !guac_vnc_handle_messages(client))
+            guac_client_abort(client, GUAC_PROTOCOL_STATUS_UPSTREAM_ERROR,
+                    "Error handling message from VNC server.");
 
         /* If an error occurs, log it and fail */
         if (wait_result < 0)

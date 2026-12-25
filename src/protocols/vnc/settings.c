@@ -104,6 +104,13 @@ const char* GUAC_VNC_CLIENT_ARGS[] = {
     "force-lossless",
     "compress-level",
     "quality-level",
+
+    "enable-drive",
+    "drive-name",
+    "drive-path",
+    "create-drive-path",
+    "disable-download",
+    "disable-upload",
     NULL
 };
 
@@ -450,6 +457,14 @@ enum VNC_ARGS_IDX {
      */
     IDX_QUALITY_LEVEL,
 
+    /* File transfer over the existing RFB connection. */
+    IDX_ENABLE_DRIVE,
+    IDX_DRIVE_NAME,
+    IDX_DRIVE_PATH,
+    IDX_CREATE_DRIVE_PATH,
+    IDX_DISABLE_DOWNLOAD,
+    IDX_DISABLE_UPLOAD,
+
     VNC_ARGS_COUNT
 };
 
@@ -769,6 +784,33 @@ guac_vnc_settings* guac_vnc_parse_args(guac_user* user,
         
     }
 
+    settings->drive_enabled = guac_user_parse_args_boolean(user,
+            GUAC_VNC_CLIENT_ARGS, argv, IDX_ENABLE_DRIVE, true);
+    settings->drive_name = guac_user_parse_args_string(user,
+            GUAC_VNC_CLIENT_ARGS, argv, IDX_DRIVE_NAME, "Shared Drive");
+    settings->drive_path = guac_user_parse_args_string(user,
+            GUAC_VNC_CLIENT_ARGS, argv, IDX_DRIVE_PATH, "/");
+    size_t length = strlen(settings->drive_path);
+    while (length > 1 && settings->drive_path[length - 1] == '/')
+        settings->drive_path[--length] = '\0';
+
+    settings->create_drive_path = guac_user_parse_args_boolean(user,
+            GUAC_VNC_CLIENT_ARGS, argv, IDX_CREATE_DRIVE_PATH, false);
+    settings->disable_download = guac_user_parse_args_boolean(user,
+            GUAC_VNC_CLIENT_ARGS, argv, IDX_DISABLE_DOWNLOAD, false);
+    settings->disable_upload = guac_user_parse_args_boolean(user,
+            GUAC_VNC_CLIENT_ARGS, argv, IDX_DISABLE_UPLOAD, false);
+
+#ifdef ENABLE_COMMON_SSH
+    /* SFTP is exclusive, even if the caller explicitly enabled both.
+     * Never bypass SFTP permissions by opening a second transfer path. */
+    if (settings->enable_sftp) {
+        settings->drive_enabled = false;
+        settings->sftp_disable_upload |= settings->disable_upload;
+        settings->sftp_disable_download |= settings->disable_download;
+    }
+#endif
+
     return settings;
 
 }
@@ -777,6 +819,8 @@ void guac_vnc_settings_free(guac_vnc_settings* settings) {
 
     /* Free settings strings */
     guac_mem_free(settings->clipboard_encoding);
+    guac_mem_free(settings->drive_name);
+    guac_mem_free(settings->drive_path);
     guac_mem_free(settings->encodings);
     guac_mem_free(settings->hostname);
     guac_mem_free(settings->password);

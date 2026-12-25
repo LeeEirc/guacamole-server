@@ -133,13 +133,13 @@ int guac_vnc_client_free_handler(guac_client* client) {
     if (vnc_client->display != NULL)
         guac_display_stop(vnc_client->display);
 
-    /* Clean up VNC client*/
+    /* The thread can still be connecting when the owner leaves. */
+    guac_thread_join(&vnc_client->client_thread, NULL);
+    guac_vnc_fs_free(vnc_client->filesystem);
+
+    /* Clean up VNC client */
     rfbClient* rfb_client = vnc_client->rfb_client;
     if (rfb_client != NULL) {
-
-        /* Wait for client thread to finish */
-        guac_thread_join(&vnc_client->client_thread, NULL);
-
         /* Free memory that may not be free'd by libvncclient's
          * rfbClientCleanup() prior to libvncclient 0.9.12 */
 
