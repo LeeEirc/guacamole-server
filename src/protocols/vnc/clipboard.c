@@ -165,8 +165,11 @@ int guac_vnc_clipboard_end_handler(guac_user* user, guac_stream* stream) {
      * classic clipboard text is decoded using clipboard-encoding, while
      * Extended Clipboard text is already UTF-8.
      */
-    if (SendClientCutTextUTF8(rfb_client, vnc_client->clipboard->buffer,
-                vnc_client->clipboard->length))
+    pthread_mutex_lock(&vnc_client->message_lock);
+    rfbBool sent = SendClientCutTextUTF8(rfb_client, vnc_client->clipboard->buffer,
+            vnc_client->clipboard->length);
+    pthread_mutex_unlock(&vnc_client->message_lock);
+    if (sent)
         return 0;
 #endif
 
@@ -188,7 +191,9 @@ int guac_vnc_clipboard_end_handler(guac_user* user, guac_stream* stream) {
     guac_iconv(GUAC_READ_UTF8, &input, clipboard->length,
                writer, &output, output_buf_size);
 
+    pthread_mutex_lock(&vnc_client->message_lock);
     SendClientCutText(rfb_client, output_data, output - output_data);
+    pthread_mutex_unlock(&vnc_client->message_lock);
 
     guac_mem_free(output_data);
 

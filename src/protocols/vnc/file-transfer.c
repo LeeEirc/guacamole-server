@@ -1,0 +1,131 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#include "file-transfer.h"
+#include "vnc.h"
+
+#include <guacamole/client.h>
+#include <rfb/rfbclient.h>
+#include <rfb/rfbproto.h>
+
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <string.h>
+
+static char packet_key;
+
+/* Only the VNC thread reads RFB data. The message type is already consumed. */
+static rfbBool guac_vnc_file_transfer_receive(rfbClient* rfb,
+        rfbServerToClientMsg* message) {
+
+    if (message->type != rfbFileTransfer)
+        return FALSE;
+
+    guac_vnc_file_packet* packet = rfbClientGetClientData(rfb, &packet_key);
+    if (!packet)
+        return FALSE;
+
+    /* Returning FALSE asks LibVNCClient to try other extensions and read
+     * additional bytes. Report framing errors to the VNC loop instead. */
+    packet->error = true;
+    rfbFileTransferMsg* header = &packet->header;
+    if (!ReadFromRFBServer(rfb, (char*) header + 1, sz_rfbFileTransferMsg - 1))
+        return TRUE;
+
+    header->size = ntohl(header->size);
+    header->length = ntohl(header->length);
+    if (header->length > sz_rfbBlockSize)
+        return TRUE;
+
+    if (header->length && !ReadFromRFBServer(rfb, packet->data, header->length))
+        return TRUE;
+
+    packet->data[header->length] = '\0';
+    packet->high = 0;
+
+    /* x11vnc omits the high word on a failed download. On success this
+     * word follows the filename and is excluded from the payload length. */
+    if (header->contentType == rfbFileHeader && header->size != rfbRErrorCmd) {
+        if (!ReadFromRFBServer(rfb, (char*) &packet->high, sizeof(packet->high)))
+            return TRUE;
+        packet->high = ntohl(packet->high);
+    }
+
+    packet->received = true;
+    packet->error = false;
+    return TRUE;
+
+}
+
+static void guac_vnc_file_transfer_register(void) {
+
+    /* LibVNCClient maintains one linked list of extensions per process. */
+    static rfbClientProtocolExtension extension = {
+        .handleMessage = guac_vnc_file_transfer_receive
+    };
+    rfbClientRegisterExtension(&extension);
+
+}
+
+void guac_vnc_file_transfer_init(rfbClient* rfb, guac_vnc_file_packet* packet) {
+
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, guac_vnc_file_transfer_register);
+    rfbClientSetClientData(rfb, &packet_key, packet);
+
+    /* LibVNCClient guesses this bit from the 3.6 banner. Only probe once
+     * an actual SupportedMessages rectangle sets the bit again. */
+    rfb->supportedMessages.client2server[rfbFileTransfer / 8] &=
+            ~(1 << (rfbFileTransfer % 8));
+
+}
+
+bool guac_vnc_file_transfer_send(guac_client* client, uint8_t type,
+        uint8_t param, uint32_t size, const void* data, uint32_t length) {
+
+    guac_vnc_client* vnc_client = client->data;
+    char buffer[sz_rfbFileTransferMsg + sz_rfbBlockSize + sizeof(uint32_t)];
+    if (length > sz_rfbBlockSize)
+        return false;
+
+    rfbFileTransferMsg header = {
+        .type = rfbFileTransfer,
+        .contentType = type,
+        .contentParam = param,
+        .size = htonl(size),
+        .length = htonl(length)
+    };
+
+    memcpy(buffer, &header, sz_rfbFileTransferMsg);
+    if (length)
+        memcpy(buffer + sz_rfbFileTransferMsg, data, length);
+
+    int bytes = sz_rfbFileTransferMsg + length;
+    if (type == rfbFileTransferOffer) {
+        memset(buffer + bytes, 0, sizeof(uint32_t));
+        bytes += sizeof(uint32_t);
+    }
+
+    pthread_mutex_lock(&vnc_client->message_lock);
+    rfbBool sent = WriteToRFBServer(vnc_client->rfb_client, buffer, bytes);
+    pthread_mutex_unlock(&vnc_client->message_lock);
+
+    return sent;
+
+}

@@ -85,6 +85,24 @@ typedef struct guac_vnc_settings {
      */
     bool read_only;
 
+    /** Whether to negotiate UltraVNC file transfer with compatible servers. */
+    bool drive_enabled;
+
+    /** Display name of the filesystem exposed to the connection owner. */
+    char* drive_name;
+
+    /** Absolute path on the VNC server corresponding to the drive root. */
+    char* drive_path;
+
+    /** Whether to create the configured directory if missing. */
+    bool create_drive_path;
+
+    /** Whether to deny file downloads through the VNC drive. */
+    bool disable_download;
+
+    /** Whether to deny file uploads through the VNC drive. */
+    bool disable_upload;
+
     /**
      * Whether all graphical updates for this connection should use lossless
      * compression only.
