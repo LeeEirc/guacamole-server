@@ -40,8 +40,11 @@ int guac_vnc_user_mouse_handler(guac_user* user, int x, int y, int mask) {
         guac_recording_report_mouse(vnc_client->recording, x, y, mask);
 
     /* Send VNC event only if finished connecting */
-    if (rfb_client != NULL)
+    if (rfb_client != NULL) {
+        pthread_mutex_lock(&vnc_client->message_lock);
         SendPointerEvent(rfb_client, x, y, mask);
+        pthread_mutex_unlock(&vnc_client->message_lock);
+    }
 
     return 0;
 }
@@ -139,7 +142,9 @@ int guac_vnc_user_key_handler(guac_user* user, int keysym, int pressed) {
                 "Caps Lock, etc. may not match server-side lock state.");
         }
 
+        pthread_mutex_lock(&vnc_client->message_lock);
         SendKeyEvent(rfb_client, guac_vnc_translate_keysym(keysym), pressed);
+        pthread_mutex_unlock(&vnc_client->message_lock);
 
     }
 

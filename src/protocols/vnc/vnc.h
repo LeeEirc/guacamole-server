@@ -23,6 +23,7 @@
 #include "common/clipboard.h"
 #include "common/iconv.h"
 #include "display.h"
+#include "fs.h"
 #include "settings.h"
 
 #include <guacamole/client.h>
@@ -77,6 +78,9 @@ typedef struct guac_vnc_client {
      * The underlying VNC client.
      */
     rfbClient* rfb_client;
+
+    /** File transfer state shared by the VNC thread and connection owner. */
+    guac_vnc_fs* filesystem;
 
     /**
      * The original framebuffer malloc procedure provided by the initialized

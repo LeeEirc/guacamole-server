@@ -37,6 +37,8 @@ libguac_client_vnc_la_SOURCES = \
     clipboard.c                 \
     cursor.c                    \
     display.c                   \
+    file-transfer.c             \
+    fs.c                        \
     input.c                     \
     log.c                       \
     settings.c                  \
@@ -50,6 +52,8 @@ noinst_HEADERS =      \
     clipboard.h       \
     cursor.h          \
     display.h         \
+    file-transfer.h   \
+    fs.h              \
     input.h           \
     log.h             \
     settings.h        \
@@ -84,3 +88,20 @@ if ENABLE_PULSE
 libguac_client_vnc_la_LIBADD += @PULSE_LTLIB@
 endif
 
+# File transfer tests use connected socket pairs as the RFB and Guacamole peers.
+check_PROGRAMS = test_vnc
+TESTS = $(check_PROGRAMS)
+test_vnc_SOURCES = tests/file-transfer.c
+test_vnc_CFLAGS = $(libguac_client_vnc_la_CFLAGS)
+test_vnc_LDADD = libguac-client-vnc.la @LIBGUAC_LTLIB@ @VNC_LIBS@ @CUNIT_LIBS@
+
+GEN_RUNNER = $(top_srcdir)/util/generate-test-runner.pl
+CLEANFILES = _generated_runner.c
+nodist_test_vnc_SOURCES = _generated_runner.c
+
+_generated_runner.c: $(test_vnc_SOURCES)
+	$(AM_V_GEN) $(GEN_RUNNER) $^ > $@
+
+LOG_DRIVER =                \
+    env AM_TAP_AWK='$(AWK)' \
+    $(SHELL) $(top_srcdir)/build-aux/tap-driver.sh

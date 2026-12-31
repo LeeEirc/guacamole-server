@@ -175,6 +175,51 @@ Additional information can be found in the guacd man page:
     $ man guacd
 
 ------------------------------------------------------------
+ VNC file transfer
+------------------------------------------------------------
+
+Set enable-drive=true to negotiate file transfer over an existing VNC
+connection. This is disabled by default. Enable it only on servers that
+have UltraVNC file transfer enabled. Some RFB 3.6 servers advertise file
+transfer even when disabled and disconnect clients that request access.
+The drive appears for the connection owner once the server grants access.
+
+    * On Windows, enable file transfer in UltraVNC Server. guacd supports
+      RFB 3.8 servers that announce file transfer protocol version 3 or 4.
+      Version 4 supports Unicode filenames. Version 3 does not identify
+      the server's code page, so paths are limited to ASCII.
+
+    * On Linux, start x11vnc with -ultrafilexfer. guacd checks its RFB 3.6
+      supported messages before requesting access.
+
+Read-only connections skip native transfers. Setting enable-sftp=true
+selects SFTP exclusively, even if guacd was built without SSH support.
+Set disable-upload or disable-download to true to deny that direction.
+These restrictions also apply to SFTP alongside sftp-disable-upload and
+sftp-disable-download.
+
+The native drive defaults to the name "Shared Drive" and the remote root
+directory (C:\ on Windows, / on x11vnc). Use drive-name and drive-path to
+change these defaults. Windows paths may include a drive letter, as in
+D:/Shared or D:\Shared. A path such as /Shared uses the C: drive.
+Set create-drive-path=true to request creation of the final directory when
+uploads are allowed. The VNC server account determines filesystem access,
+including symlink resolution. Use its permissions to enforce isolation.
+
+The native drive processes one request at a time and queues up to 32 more.
+Allow space for a temporary copy on the guacd host. Uploads require a new,
+non-hidden filename. The maximum file size is 4 GiB minus two bytes.
+
+Clients must include the exact byte count in the MIME type of each native
+upload, for example "application/octet-stream; size=123" for a 123-byte
+file. This applies to both "file" and "put". Clients that omit the size
+can still browse and download files. guacd discards incomplete uploads
+and acknowledges the last blob only after verifying the remote size and
+renaming the temporary file. For empty files this applies to the opening
+acknowledgement. Clients should wait for that acknowledgement before
+sending "end".
+
+------------------------------------------------------------
  Reporting problems
 ------------------------------------------------------------
 
