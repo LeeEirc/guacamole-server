@@ -85,6 +85,24 @@ typedef struct guac_vnc_settings {
      */
     bool read_only;
 
+    /** Whether native file transfer was explicitly enabled without SFTP. */
+    bool drive_enabled;
+
+    /** Display name of the filesystem exposed to the connection owner. */
+    char* drive_name;
+
+    /** Absolute path on the VNC server corresponding to the drive root. */
+    char* drive_path;
+
+    /** Whether to create the configured directory if missing. */
+    bool create_drive_path;
+
+    /** Whether to deny file downloads through the VNC drive. */
+    bool disable_download;
+
+    /** Whether to deny file uploads through the VNC drive. */
+    bool disable_upload;
+
     /**
      * Whether all graphical updates for this connection should use lossless
      * compression only.
@@ -175,12 +193,13 @@ typedef struct guac_vnc_settings {
      */
     bool disable_paste;
 
-#ifdef ENABLE_COMMON_SSH
     /**
-     * Whether SFTP should be enabled for the VNC connection.
+     * Whether SFTP was requested. This excludes native file transfer even
+     * when guacd was built without SSH support.
      */
     bool enable_sftp;
 
+#ifdef ENABLE_COMMON_SSH
     /**
      * The hostname of the SSH server to connect to for SFTP.
      */
